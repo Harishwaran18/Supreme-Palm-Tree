@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Harishwaran18/Supreme-Palm-Tree/security/advisories/new
+    about: Please report security problems privately, never in a public issue.
+  - name: Setup help
+    url: https://github.com/Harishwaran18/Supreme-Palm-Tree/blob/main/docs/SETUP-ANDROID.md
+    about: USB debugging, wireless pairing, OEM quirks and call audio.
+  - name: Questions and ideas
+    url: https://github.com/Harishwaran18/Supreme-Palm-Tree/discussions
+    about: Ask questions or discuss ideas before opening an issue.

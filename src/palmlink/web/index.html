@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>PalmLink — phone control</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235b8cff'/%3E%3Crect x='10' y='6' width='12' height='20' rx='3' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='22.5' r='1.4' fill='white'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="login" class="login hidden">
+      <form id="login-form" class="login-card">
+        <div class="brand brand-lg">
+          <span class="brand-mark"></span>
+          <span>PalmLink</span>
+        </div>
+        <p class="muted">
+          Paste the access token printed in the terminal when you started the server, or open the
+          URL that includes <code>?token=…</code>.
+        </p>
+        <label class="field">
+          <span>Access token</span>
+          <input id="login-token" type="password" autocomplete="off" spellcheck="false" required />
+        </label>
+        <button class="btn primary" type="submit">Unlock</button>
+        <p class="hint">Tokens live in <code>~/.config/palmlink/token</code>.</p>
+      </form>
+    </div>
+
+    <div id="app" class="app hidden">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark"></span>
+          <span>PalmLink</span>
+        </div>
+        <div class="topbar-device">
+          <span id="conn-dot" class="dot offline"></span>
+          <span id="conn-label" class="muted">No device</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-refresh" class="btn ghost sm" title="Refresh devices">Refresh</button>
+          <button id="btn-lock" class="btn ghost sm" title="Forget the token on this browser">
+            Lock
+          </button>
+        </div>
+      </header>
+
+      <aside class="rail">
+        <section class="card">
+          <div class="card-head">
+            <h2>Devices</h2>
+            <span id="device-count" class="pill">0</span>
+          </div>
+          <ul id="device-list" class="device-list"></ul>
+          <div class="divider"></div>
+          <details class="connect">
+            <summary>Connect over Wi-Fi</summary>
+            <form id="connect-form" class="stack">
+              <label class="field">
+                <span>Address</span>
+                <input id="connect-address" placeholder="192.168.1.42:5555" required />
+              </label>
+              <button class="btn" type="submit">Connect</button>
+            </form>
+            <form id="pair-form" class="stack">
+              <label class="field">
+                <span>Pairing address</span>
+                <input id="pair-address" placeholder="192.168.1.42:37123" required />
+              </label>
+              <label class="field">
+                <span>Pairing code</span>
+                <input id="pair-code" inputmode="numeric" placeholder="123456" required />
+              </label>
+              <button class="btn" type="submit">Pair device</button>
+            </form>
+          </details>
+        </section>
+
+        <section class="card" id="info-card">
+          <div class="card-head"><h2>This phone</h2></div>
+          <div id="info-body" class="info-grid">
+            <p class="muted small">Select a device to see its details.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Capabilities</h2></div>
+          <div id="caps-body" class="caps"></div>
+        </section>
+      </aside>
+
+      <main class="stage">
+        <div class="stage-head">
+          <div class="segmented" role="group" aria-label="Mirror mode">
+            <button id="mode-web" class="seg active" type="button">Browser mirror</button>
+            <button id="mode-native" class="seg" type="button">Native (scrcpy)</button>
+          </div>
+          <div class="stage-actions">
+            <button id="btn-screenshot" class="btn ghost sm" type="button">Screenshot</button>
+            <button id="btn-screen-toggle" class="btn sm" type="button">Start mirror</button>
+          </div>
+        </div>
+
+        <div class="phone-frame" id="phone-frame">
+          <img id="screen" alt="Live phone screen" draggable="false" />
+          <div id="screen-placeholder" class="placeholder">
+            <p class="placeholder-title">No live view yet</p>
+            <p class="muted small">
+              Press <strong>Start mirror</strong> to stream the screen here. Taps and drags are sent
+              to the phone.
+            </p>
+          </div>
+          <div id="screen-badge" class="screen-badge hidden"></div>
+        </div>
+
+        <div class="keybar">
+          <button class="key" data-key="back" title="Back">◀</button>
+          <button class="key" data-key="home" title="Home">●</button>
+          <button class="key" data-key="recents" title="Recents">■</button>
+          <button class="key" data-key="power" title="Power">⏻</button>
+          <button class="key" data-key="volume_down" title="Volume down">−</button>
+          <button class="key" data-key="volume_up" title="Volume up">+</button>
+          <button class="key" data-key="notifications" title="Notification shade">☰</button>
+          <button class="key" data-key="play_pause" title="Play / pause">⏯</button>
+        </div>
+
+        <form id="text-form" class="text-row">
+          <input id="text-input" placeholder="Type text on the phone…" autocomplete="off" />
+          <button class="btn primary" type="submit">Send</button>
+        </form>
+      </main>
+
+      <aside class="panel">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="calls" role="tab">Calls</button>
+          <button class="tab" data-tab="notifications" role="tab">
+            Notifications<span id="notif-count" class="badge hidden">0</span>
+          </button>
+          <button class="tab" data-tab="messages" role="tab">Messages</button>
+          <button class="tab" data-tab="files" role="tab">Files</button>
+          <button class="tab" data-tab="apps" role="tab">Apps</button>
+          <button class="tab" data-tab="clipboard" role="tab">Clipboard</button>
+        </nav>
+
+        <section id="tab-calls" class="tab-pane active">
+          <div id="call-card" class="call-card idle">
+            <div class="call-state">
+              <span class="call-dot"></span>
+              <span id="call-state-label">Idle</span>
+            </div>
+            <div id="call-number" class="call-number">No active call</div>
+            <div class="call-actions">
+              <button id="btn-answer" class="btn ok" disabled>Answer</button>
+              <button id="btn-end" class="btn danger" disabled>End</button>
+              <button id="btn-mute" class="btn ghost sm" disabled>Mute</button>
+              <button id="btn-speaker" class="btn ghost sm" disabled>Speaker</button>
+            </div>
+          </div>
+          <p class="hint">
+            Call audio travels over Bluetooth, not ADB. Pair the phone with this computer as a
+            headset to hear calls here.
+          </p>
+          <form id="dial-form" class="text-row">
+            <input id="dial-number" placeholder="Number to dial" inputmode="tel" />
+            <button class="btn" type="submit">Dial</button>
+          </form>
+        </section>
+
+        <section id="tab-notifications" class="tab-pane">
+          <div class="pane-head">
+            <button id="btn-shade" class="btn ghost sm">Open shade on phone</button>
+          </div>
+          <ul id="notif-list" class="list"></ul>
+        </section>
+
+        <section id="tab-messages" class="tab-pane">
+          <div class="split">
+            <ul id="thread-list" class="list compact"></ul>
+            <div class="conversation">
+              <div id="conversation-head" class="conversation-head muted small">
+                Pick a conversation
+              </div>
+              <div id="conversation-body" class="conversation-body"></div>
+              <form id="sms-form" class="text-row">
+                <input id="sms-text" placeholder="Write a message…" autocomplete="off" />
+                <button class="btn primary" type="submit">Send</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-files" class="tab-pane">
+          <div class="pane-head">
+            <div id="file-breadcrumb" class="breadcrumb">/sdcard</div>
+            <div class="row-actions">
+              <button id="btn-upload" class="btn ghost sm">Upload</button>
+              <button id="btn-mkdir" class="btn ghost sm">New folder</button>
+            </div>
+          </div>
+          <input id="file-input" type="file" class="hidden" />
+          <ul id="file-list" class="list"></ul>
+        </section>
+
+        <section id="tab-apps" class="tab-pane">
+          <div class="pane-head">
+            <input id="app-search" class="search" placeholder="Search packages…" />
+          </div>
+          <ul id="app-list" class="list"></ul>
+        </section>
+
+        <section id="tab-clipboard" class="tab-pane">
+          <div class="stack">
+            <button id="btn-clip-read" class="btn ghost">Read phone clipboard</button>
+            <textarea id="clip-text" rows="6" placeholder="Text to copy to the phone…"></textarea>
+            <button id="btn-clip-write" class="btn primary">Copy to phone</button>
+            <p class="hint">Clipboard access is limited by Android on many ROMs.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

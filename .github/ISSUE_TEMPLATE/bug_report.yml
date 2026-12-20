@@ -1,0 +1,79 @@
+name: Bug report
+description: Something does not work the way it should
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not include personal data such as real phone numbers,
+        message contents or your access token.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-flight checks
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I am running the latest version from `main`.
+          required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect the phone over USB
+        2. Open the Notifications tab
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PalmLink version
+      description: Output of `palmlink --version`
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Computer OS and Python version
+      placeholder: Ubuntu 24.04, Python 3.12.3
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone model and Android version
+      placeholder: Samsung SM-G973F, Android 13 (SDK 33)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Server output or the failing API response. Remove tokens and personal data.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: Capabilities panel
+      description: Paste the JSON from `/api/v1/devices/<serial>/capabilities` if relevant.
+      render: json
+    validations:
+      required: false
