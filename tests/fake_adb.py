@@ -148,6 +148,21 @@ def raw_frame(width: int = 360, height: int = 780) -> bytes:
     return frame
 
 
+def png_frame() -> bytes:
+    """PNG screenshot of the same synthetic screen used for the raw frame path."""
+    try:
+        import io
+
+        from PIL import Image
+    except ImportError:
+        return PNG
+    width, height = 360, 780
+    raw = raw_frame(width, height)[16:]
+    buffer = io.BytesIO()
+    Image.frombytes("RGBA", (width, height), raw).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def main() -> int:
     args = sys.argv[1:]
     if not args:
@@ -196,7 +211,7 @@ def main() -> int:
         return 0
 
     if command.startswith("exec-out screencap -p"):
-        sys.stdout.buffer.write(PNG)
+        sys.stdout.buffer.write(png_frame())
         return 0
     if command.startswith("exec-out screencap"):
         sys.stdout.buffer.write(raw_frame())
