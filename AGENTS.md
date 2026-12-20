@@ -33,6 +33,8 @@ python -m build && twine check dist/*   # package sanity
 
 - `tests/fake_adb.py` simulates `adb devices/shell/exec-out/pull/push` and telecom. Set
   `FAKE_ADB_LOG=<path>` to record every invocation; tests assert on the logged command.
+- The simulated screen is drawn in `raw_frame()` and cached under the system temp directory,
+  keyed by a hash of that function's source, because every capture is a fresh process.
 - `FAKE_TELECOM_FAIL=1` simulates ROMs without `cmd telecom`; `FAKE_CALL_DUMP=<dumpsys output>`
   fakes the telephony registry.
 - The `adb` fixture builds a real `AdbClient` pointed at the fake binary — do not mock it.
@@ -44,3 +46,6 @@ python -m build && twine check dist/*   # package sanity
 - Pillow is optional at runtime (JPEG fast path) but required by `test_screen.py`.
 - The token file is mode `0600`; `PALMLINK_TOKEN` overrides it without touching disk.
 - The server refuses non-loopback clients unless `--allow-remote` (or `PALMLINK_ALLOW_REMOTE`).
+- Static assets are served with `Cache-Control: no-cache`; a cached script from before an upgrade
+  is the usual reason the browser shows old behaviour after a change.
+- `docs/screenshot.png` is captured from the running app against the fake device (`make demo`).
