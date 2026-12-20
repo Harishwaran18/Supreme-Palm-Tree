@@ -93,6 +93,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         )
         if request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif not response.headers.get("Cache-Control"):
+            # Revalidate the app shell so an upgrade never serves a stale script.
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
 

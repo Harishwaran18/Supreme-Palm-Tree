@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Changed
 
+- Interface redesigned around a neutral surface palette with one accent colour: flat panels,
+  hairline borders, tabular numerals for live values, icon controls in the key bar, underlined
+  panel tabs, visible focus rings and reduced-motion support. The simulated device now renders a
+  full home screen, and the README screenshot was recaptured from the running app.
+- Static assets are served with `Cache-Control: no-cache` so an upgrade never leaves a stale
+  script in the browser.
 - README restructured for evaluation: table of contents, explicit project status and verification
   scope, per-area feature tables with status vocabulary, performance notes, device compatibility
   matrix and a stated security model.

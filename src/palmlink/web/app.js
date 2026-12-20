@@ -289,7 +289,8 @@ function renderInfo(info) {
     ["IP address", info.ip_address || "—"],
     [
       "Battery",
-      `${battery.level ?? 0}% · ${battery.status || "unknown"}${
+      `${battery.level ?? 0}%`,
+      `${battery.status || "unknown"}${
         battery.temperature_c ? ` · ${battery.temperature_c}°C` : ""
       }`,
     ],
@@ -298,10 +299,11 @@ function renderInfo(info) {
   $("#info-body").innerHTML =
     cells
       .map(
-        ([label, value]) => `
+        ([label, value, sub]) => `
       <div class="info-cell">
         <div class="label">${esc(label)}</div>
         <div class="value">${esc(value)}</div>
+        ${sub ? `<div class="sub">${esc(sub)}</div>` : ""}
       </div>`
       )
       .join("") +

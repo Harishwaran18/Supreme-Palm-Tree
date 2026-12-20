@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta name="referrer" content="no-referrer" />
     <title>PalmLink — phone control</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235b8cff'/%3E%3Crect x='10' y='6' width='12' height='20' rx='3' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='22.5' r='1.4' fill='white'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%233b82f6'/%3E%3Crect x='10' y='6' width='12' height='20' rx='3' fill='none' stroke='white' stroke-width='2'/%3E%3Ccircle cx='16' cy='22.5' r='1.4' fill='white'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -16,7 +16,7 @@
           <span class="brand-mark"></span>
           <span>PalmLink</span>
         </div>
-        <p class="muted">
+        <p class="muted small">
           Paste the access token printed in the terminal when you started the server, or open the
           URL that includes <code>?token=…</code>.
         </p>
@@ -35,13 +35,15 @@
           <span class="brand-mark"></span>
           <span>PalmLink</span>
         </div>
-        <div class="topbar-device">
+        <div class="topbar-device" title="Active device">
           <span id="conn-dot" class="dot offline"></span>
           <span id="conn-label" class="muted">No device</span>
         </div>
         <div class="topbar-actions">
-          <button id="btn-refresh" class="btn ghost sm" title="Refresh devices">Refresh</button>
-          <button id="btn-lock" class="btn ghost sm" title="Forget the token on this browser">
+          <button id="btn-refresh" class="btn ghost sm" type="button" title="Refresh devices">
+            Refresh
+          </button>
+          <button id="btn-lock" class="btn ghost sm" type="button" title="Forget the token on this browser">
             Lock
           </button>
         </div>
@@ -79,7 +81,7 @@
         </section>
 
         <section class="card" id="info-card">
-          <div class="card-head"><h2>This phone</h2></div>
+          <div class="card-head"><h2>Device</h2></div>
           <div id="info-body" class="info-grid">
             <p class="muted small">Select a device to see its details.</p>
           </div>
@@ -99,14 +101,14 @@
           </div>
           <div class="stage-actions">
             <button id="btn-screenshot" class="btn ghost sm" type="button">Screenshot</button>
-            <button id="btn-screen-toggle" class="btn sm" type="button">Start mirror</button>
+            <button id="btn-screen-toggle" class="btn primary sm" type="button">Start mirror</button>
           </div>
         </div>
 
         <div class="phone-frame" id="phone-frame">
           <img id="screen" alt="Live phone screen" draggable="false" />
           <div id="screen-placeholder" class="placeholder">
-            <p class="placeholder-title">No live view yet</p>
+            <p class="placeholder-title">No live view</p>
             <p class="muted small">
               Press <strong>Start mirror</strong> to stream the screen here. Taps and drags are sent
               to the phone.
@@ -116,14 +118,30 @@
         </div>
 
         <div class="keybar">
-          <button class="key" data-key="back" title="Back">◀</button>
-          <button class="key" data-key="home" title="Home">●</button>
-          <button class="key" data-key="recents" title="Recents">■</button>
-          <button class="key" data-key="power" title="Power">⏻</button>
-          <button class="key" data-key="volume_down" title="Volume down">−</button>
-          <button class="key" data-key="volume_up" title="Volume up">+</button>
-          <button class="key" data-key="notifications" title="Notification shade">☰</button>
-          <button class="key" data-key="play_pause" title="Play / pause">⏯</button>
+          <button class="key" data-key="back" type="button" title="Back" aria-label="Back">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="key" data-key="home" type="button" title="Home" aria-label="Home">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+          <button class="key" data-key="recents" type="button" title="Recents" aria-label="Recents">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </button>
+          <button class="key" data-key="power" type="button" title="Power" aria-label="Power">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2.5v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.8 4.6a4.5 4.5 0 1 0 6.4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+          <button class="key" data-key="volume_down" type="button" title="Volume down" aria-label="Volume down">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+          <button class="key" data-key="volume_up" type="button" title="Volume up" aria-label="Volume up">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+          <button class="key" data-key="notifications" type="button" title="Notification shade" aria-label="Notification shade">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 5h10M3 8h10M3 11h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+          <button class="key" data-key="play_pause" type="button" title="Play / pause" aria-label="Play or pause">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5 3.5v9l7-4.5z" fill="currentColor"/></svg>
+          </button>
         </div>
 
         <form id="text-form" class="text-row">
@@ -134,14 +152,14 @@
 
       <aside class="panel">
         <nav class="tabs" role="tablist">
-          <button class="tab active" data-tab="calls" role="tab">Calls</button>
-          <button class="tab" data-tab="notifications" role="tab">
+          <button class="tab active" data-tab="calls" role="tab" type="button">Calls</button>
+          <button class="tab" data-tab="notifications" role="tab" type="button">
             Notifications<span id="notif-count" class="badge hidden">0</span>
           </button>
-          <button class="tab" data-tab="messages" role="tab">Messages</button>
-          <button class="tab" data-tab="files" role="tab">Files</button>
-          <button class="tab" data-tab="apps" role="tab">Apps</button>
-          <button class="tab" data-tab="clipboard" role="tab">Clipboard</button>
+          <button class="tab" data-tab="messages" role="tab" type="button">Messages</button>
+          <button class="tab" data-tab="files" role="tab" type="button">Files</button>
+          <button class="tab" data-tab="apps" role="tab" type="button">Apps</button>
+          <button class="tab" data-tab="clipboard" role="tab" type="button">Clipboard</button>
         </nav>
 
         <section id="tab-calls" class="tab-pane active">
@@ -152,10 +170,10 @@
             </div>
             <div id="call-number" class="call-number">No active call</div>
             <div class="call-actions">
-              <button id="btn-answer" class="btn ok" disabled>Answer</button>
-              <button id="btn-end" class="btn danger" disabled>End</button>
-              <button id="btn-mute" class="btn ghost sm" disabled>Mute</button>
-              <button id="btn-speaker" class="btn ghost sm" disabled>Speaker</button>
+              <button id="btn-answer" class="btn ok" type="button" disabled>Answer</button>
+              <button id="btn-end" class="btn danger" type="button" disabled>End</button>
+              <button id="btn-mute" class="btn ghost sm" type="button" disabled>Mute</button>
+              <button id="btn-speaker" class="btn ghost sm" type="button" disabled>Speaker</button>
             </div>
           </div>
           <p class="hint">
@@ -170,7 +188,7 @@
 
         <section id="tab-notifications" class="tab-pane">
           <div class="pane-head">
-            <button id="btn-shade" class="btn ghost sm">Open shade on phone</button>
+            <button id="btn-shade" class="btn ghost sm" type="button">Open shade on phone</button>
           </div>
           <ul id="notif-list" class="list"></ul>
         </section>
@@ -195,8 +213,8 @@
           <div class="pane-head">
             <div id="file-breadcrumb" class="breadcrumb">/sdcard</div>
             <div class="row-actions">
-              <button id="btn-upload" class="btn ghost sm">Upload</button>
-              <button id="btn-mkdir" class="btn ghost sm">New folder</button>
+              <button id="btn-upload" class="btn ghost sm" type="button">Upload</button>
+              <button id="btn-mkdir" class="btn ghost sm" type="button">New folder</button>
             </div>
           </div>
           <input id="file-input" type="file" class="hidden" />
@@ -212,9 +230,9 @@
 
         <section id="tab-clipboard" class="tab-pane">
           <div class="stack">
-            <button id="btn-clip-read" class="btn ghost">Read phone clipboard</button>
+            <button id="btn-clip-read" class="btn ghost" type="button">Read phone clipboard</button>
             <textarea id="clip-text" rows="6" placeholder="Text to copy to the phone…"></textarea>
-            <button id="btn-clip-write" class="btn primary">Copy to phone</button>
+            <button id="btn-clip-write" class="btn primary" type="button">Copy to phone</button>
             <p class="hint">Clipboard access is limited by Android on many ROMs.</p>
           </div>
         </section>

@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import inspect
 import os
 import struct
 import sys
+import tempfile
+from pathlib import Path
 
 DEVICES = """List of devices attached
 R58M12345              device usb:1-1 product:beyond1q model:SM_G973F device:beyond1q transport_id:1
@@ -95,55 +99,162 @@ PNG = base64.b64decode(
 _FRAME_CACHE: dict[tuple[int, int], bytes] = {}
 
 
+def _frame_cache_file(width: int, height: int) -> Path:
+    digest = hashlib.sha256(inspect.getsource(raw_frame).encode()).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / f"palmlink-frame-{width}x{height}-{digest}.raw"
+
+
 def raw_frame(width: int = 360, height: int = 780) -> bytes:
-    """Draw a plausible looking home screen so the mirror pipeline is visible."""
+    """Draw a plausible home screen so the mirror pipeline shows something real."""
     key = (width, height)
     if key in _FRAME_CACHE:
         return _FRAME_CACHE[key]
-    pixels = bytearray(width * height * 4)
-    icons = [
-        (0.12, 0.16, (91, 140, 255)),
-        (0.37, 0.16, (34, 211, 238)),
-        (0.62, 0.16, (52, 211, 153)),
-        (0.87, 0.16, (251, 191, 36)),
-        (0.12, 0.36, (248, 113, 113)),
-        (0.37, 0.36, (167, 139, 250)),
-        (0.62, 0.36, (56, 189, 248)),
-        (0.87, 0.36, (244, 114, 182)),
-    ]
-    icon_radius = width * 0.09
-    for y in range(height):
-        shade = 1 - y / height
-        base = (
-            int(16 + 10 * shade),
-            int(21 + 12 * shade),
-            int(33 + 18 * shade),
-        )
-        row = y * width * 4
-        for x in range(width):
-            index = row + x * 4
-            pixels[index : index + 4] = bytes((*base, 255))
 
-    def fill(cx: float, cy: float, radius: float, color: tuple[int, int, int]) -> None:
-        left, right = max(0, int(cx - radius)), min(width, int(cx + radius))
-        top, bottom = max(0, int(cy - radius)), min(height, int(cy + radius))
+    # Each capture is a fresh process, so keep the rendered frame on disk.
+    cache_file = _frame_cache_file(width, height)
+    try:
+        _FRAME_CACHE[key] = cache_file.read_bytes()
+        return _FRAME_CACHE[key]
+    except OSError:
+        pass
+
+    pixels = bytearray(width * height * 4)
+
+    def blend(cx: float, cy: float, color: tuple[int, int, int], alpha: float) -> None:
+        index = (int(cy) * width + int(cx)) * 4
+        pixels[index : index + 3] = bytes(
+            int(existing * (1 - alpha) + target * alpha)
+            for existing, target in zip(pixels[index : index + 3], color, strict=True)
+        )
+
+    def disc(cx: float, cy: float, radius: float, color: tuple[int, int, int], alpha: float = 1.0):
+        left, right = max(0, int(cx - radius)), min(width, int(cx + radius) + 1)
+        top, bottom = max(0, int(cy - radius)), min(height, int(cy + radius) + 1)
         for y in range(top, bottom):
             for x in range(left, right):
                 if (x - cx) ** 2 + (y - cy) ** 2 <= radius**2:
-                    index = (y * width + x) * 4
-                    pixels[index : index + 4] = bytes((*color, 255))
+                    blend(x, y, color, alpha)
 
-    for fx, fy, color in icons:
-        fill(width * fx, height * fy, icon_radius, color)
+    def rounded(
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        radius: float,
+        color: tuple[int, int, int],
+        alpha: float = 1.0,
+    ) -> None:
+        left, right = int(x), int(x + w)
+        top, bottom = int(y), int(y + h)
+        for py in range(max(0, top), min(height, bottom)):
+            for px in range(max(0, left), min(width, right)):
+                dx = max(left + radius - px, 0, px - (right - radius - 1))
+                dy = max(top + radius - py, 0, py - (bottom - radius - 1))
+                if dx * dx + dy * dy <= radius * radius:
+                    blend(px, py, color, alpha)
 
-    # Status bar, dock and navigation pill.
-    fill(width * 0.5, height * 0.02, width * 0.06, (60, 70, 92))
-    for fx in (0.22, 0.44, 0.66, 0.88):
-        fill(width * fx, height * 0.92, width * 0.07, (58, 74, 104))
-    fill(width * 0.5, height * 0.985, width * 0.12, (150, 165, 190))
+    # Wallpaper: vertical gradient, brightened towards the top.
+    for y in range(height):
+        t = y / height
+        row = bytes((int(18 + 24 * t), int(24 + 28 * t), int(40 + 40 * t), 255)) * width
+        pixels[y * width * 4 : (y + 1) * width * 4] = row
 
-    header = struct.pack("<IIII", width, height, 1, 1)
-    frame = header + bytes(pixels)
+    # Status bar: clock block on the left, signal and battery on the right.
+    rounded(width * 0.05, height * 0.026, 26, 7, 3.5, (226, 232, 240), 0.9)
+    rounded(width * 0.80, height * 0.026, 12, 7, 2, (226, 232, 240), 0.55)
+    rounded(width * 0.875, height * 0.024, 22, 9, 3, (226, 232, 240), 0.35)
+    rounded(width * 0.881, height * 0.026, 14, 5, 2, (134, 239, 172), 0.95)
+
+    # Application grid: four columns, three rows, then a page indicator.
+    palette = [
+        (59, 130, 246),
+        (14, 165, 233),
+        (16, 185, 129),
+        (245, 158, 11),
+        (239, 68, 68),
+        (139, 92, 246),
+        (236, 72, 153),
+        (100, 116, 139),
+        (34, 197, 94),
+        (56, 189, 248),
+        (250, 204, 21),
+        (168, 85, 247),
+    ]
+    icon, gap = width * 0.135, width * 0.085
+    for row in range(3):
+        for column in range(4):
+            cx = gap + icon / 2 + column * (icon + gap)
+            cy = height * 0.135 + row * height * 0.115
+            color = palette[row * 4 + column]
+            rounded(cx - icon / 2, cy - icon / 2, icon, icon, icon * 0.28, color, 0.92)
+            disc(cx, cy - icon * 0.06, icon * 0.19, (255, 255, 255), 0.9)
+            rounded(
+                cx - icon * 0.22,
+                cy + icon * 0.16,
+                icon * 0.44,
+                icon * 0.08,
+                3,
+                (255, 255, 255),
+                0.75,
+            )
+
+    # Labels under each icon.
+    for row in range(3):
+        for column in range(4):
+            cx = gap + icon / 2 + column * (icon + gap)
+            cy = height * 0.135 + row * height * 0.115 + icon * 0.72
+            rounded(cx - icon * 0.28, cy, icon * 0.56, 4, 2, (203, 213, 225), 0.45)
+
+    # Clock widget.
+    rounded(width * 0.08, height * 0.455, width * 0.84, height * 0.105, 18, (255, 255, 255), 0.06)
+    rounded(width * 0.13, height * 0.482, width * 0.26, 10, 5, (226, 232, 240), 0.9)
+    rounded(width * 0.13, height * 0.515, width * 0.16, 6, 3, (148, 163, 184), 0.6)
+    for index in range(3):
+        rounded(
+            width * 0.60 + index * width * 0.09,
+            height * 0.485,
+            width * 0.05,
+            8,
+            4,
+            (148, 163, 184),
+            0.35,
+        )
+        rounded(
+            width * 0.60 + index * width * 0.09,
+            height * 0.515,
+            width * 0.05,
+            5,
+            2.5,
+            (148, 163, 184),
+            0.25,
+        )
+
+    for dot in range(3):
+        cx = width * (0.44 + dot * 0.06)
+        alpha = 0.85 if dot == 0 else 0.28
+        disc(cx, height * 0.595, 2.5, (226, 232, 240), alpha)
+
+    # Search field and dock.
+    rounded(width * 0.10, height * 0.635, width * 0.80, height * 0.058, 14, (255, 255, 255), 0.08)
+    disc(width * 0.155, height * 0.664, width * 0.018, (203, 213, 225), 0.5)
+    rounded(width * 0.20, height * 0.660, width * 0.30, 6, 3, (203, 213, 225), 0.35)
+
+    rounded(width * 0.055, height * 0.865, width * 0.89, height * 0.105, 22, (255, 255, 255), 0.07)
+    for index in range(4):
+        cx = width * (0.175 + index * 0.216)
+        cy = height * 0.917
+        rounded(cx - icon / 2, cy - icon / 2, icon, icon, icon * 0.28, palette[index * 3], 0.95)
+        disc(cx, cy, icon * 0.17, (255, 255, 255), 0.85)
+
+    rounded(width * 0.38, height * 0.978, width * 0.24, 5, 2.5, (226, 232, 240), 0.75)
+
+    frame = struct.pack("<IIII", width, height, 1, 0) + bytes(pixels)
+    try:
+        tmp = cache_file.with_suffix(".tmp")
+        tmp.write_bytes(frame)
+        tmp.replace(cache_file)
+    except OSError:
+        pass
     _FRAME_CACHE[key] = frame
     return frame
 
