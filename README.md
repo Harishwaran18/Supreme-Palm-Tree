@@ -84,13 +84,25 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and design 
 
 ## Install
 
+One command creates the virtual environment, installs PalmLink and checks your adb setup:
+
 ```bash
 git clone https://github.com/Harishwaran18/Supreme-Palm-Tree.git
 cd Supreme-Palm-Tree
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[jpeg]"
+./scripts/setup.sh               # Windows: .\scripts\setup.ps1
 ```
+
+Prefer to do it by hand? The same steps, in full:
+
+```bash
+python3 -m venv .venv            # Linux/macOS need python3-venv
+source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
+python -m pip install -U pip
+pip install -e ".[jpeg]"         # keep the quotes: zsh expands [jpeg] otherwise
+```
+
+Every install-time and runtime error we know about is mapped to a fix in
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Run
 
@@ -184,6 +196,10 @@ Every endpoint except `/api/v1/health` requires `Authorization: Bearer <token>`.
 | Calls do not answer | Some ROMs block `cmd telecom`; PalmLink falls back to key events. Check *Capabilities*. |
 | Clipboard does nothing | Android restricts clipboard access for `shell` on many ROMs. |
 | `401 Unauthorized` | Reload with the token URL from the terminal, or `palmlink token`. |
+| `command not found: palmlink` | Activate the venv, or call `.venv/bin/palmlink` directly. |
+| `externally-managed-environment` | Debian/Ubuntu blocks system pip — use the venv. |
+
+Full list: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Security
 

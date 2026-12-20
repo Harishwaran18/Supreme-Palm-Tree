@@ -1,6 +1,7 @@
-.PHONY: help install dev test lint fmt run demo clean
+.PHONY: help setup install dev test lint fmt run demo clean
 
 help:
+	@echo "setup    create .venv, install everything, check adb"
 	@echo "install  install the package with the jpeg extra"
 	@echo "dev      install with test and lint tools"
 	@echo "test     run the test suite (no phone required)"
@@ -9,6 +10,9 @@ help:
 	@echo "run      start the server on 127.0.0.1:8765"
 	@echo "demo     run the server against the fake adb device"
 	@echo "clean    remove caches and build artifacts"
+
+setup:
+	./scripts/setup.sh
 
 install:
 	pip install -e ".[jpeg]"
