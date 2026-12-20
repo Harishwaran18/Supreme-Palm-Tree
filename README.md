@@ -1,159 +1,241 @@
 # PalmLink
 
-**Control your Android phone from your laptop — screen mirroring, notifications, calls, SMS and files, all over ADB.**
+A local-first bridge between a computer and an Android phone, built on the Android Debug Bridge.
 
 [![CI](https://github.com/Harishwaran18/Supreme-Palm-Tree/actions/workflows/ci.yml/badge.svg)](https://github.com/Harishwaran18/Supreme-Palm-Tree/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org)
-[![Code of Conduct](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776ab.svg)](https://www.python.org)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+[![Contributor Covenant](https://img.shields.io/badge/contributor%20covenant-2.1-4baaaa.svg)](CODE_OF_CONDUCT.md)
 
-PalmLink is a self-hosted alternative to Phone Link and vendor mirroring tools. It runs a small
-server on your computer, talks to your phone through Android's own debug bridge, and gives you a
-single local web app for everything you normally reach for your phone to do.
+PalmLink runs a small FastAPI server on your computer, talks to your phone over ADB, and serves a
+single-page web application for screen mirroring, input injection, notifications, calls, SMS and
+file transfer. There is no account, no cloud component and no telemetry: the only network peer is
+the phone connected to your machine.
 
-![PalmLink controlling a phone](docs/screenshot.png)
+<p align="center">
+  <img src="docs/screenshot.png" alt="PalmLink web interface mirroring an Android device" width="100%">
+</p>
 
-> The screenshot above runs in demo mode with a simulated device, which is how the test suite
-> exercises the full pipeline without real hardware.
+<p align="center">
+  <sub>The interface running against a simulated device, which is how the test suite exercises the full pipeline without hardware.</sub>
+</p>
 
 ---
 
-## Why another phone bridge?
+## Table of contents
 
-| | PalmLink | Phone Link | Vendor tools (GlideX, DeX…) |
+- [Overview](#overview)
+- [Project status](#project-status)
+- [Comparison](#comparison)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [Call audio](#call-audio)
+- [Configuration](#configuration)
+- [HTTP API](#http-api)
+- [Performance notes](#performance-notes)
+- [Device compatibility](#device-compatibility)
+- [Security model](#security-model)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+- [Contributing](#contributing)
+- [Roadmap](#roadmap)
+- [License](#license)
+
+## Overview
+
+Desktop phone-integration tools generally require a vendor account and upload device data to a
+remote service, and most of them ignore Linux entirely. PalmLink takes a narrower approach: it
+drives the interfaces Android already exposes to a debugging host — `dumpsys`, `content`,
+`cmd telecom`, `input`, `screencap`, `pm` — and renders the result in a browser. That keeps the
+design auditable, portable across OEMs, and free of any dependency on a first-party desktop stack.
+
+Two design decisions follow from that:
+
+1. **The server is the security boundary.** It binds to loopback, requires a bearer token on every
+   request, and constrains file operations to a single sandbox root.
+2. **Capabilities are probed, not assumed.** Every ROM exposes a different subset of the ADB
+   surface. PalmLink tests each feature on connect and reports what the connected device actually
+   supports, so an unsupported feature is explained rather than silently failing.
+
+## Project status
+
+Version `0.1.0`, in beta. The Python package, HTTP API, web interface and test suite are complete,
+and CI runs the full suite on Python 3.10 through 3.13.
+
+**Verification.** The automated suite (101 tests) runs against a simulated `adb` binary, so it
+covers command construction, output parsing, error mapping, routing, authentication and the frame
+pipeline without hardware. Real-device behaviour varies by OEM and Android version; reported quirks
+are catalogued in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), and new device reports are
+welcome as issues.
+
+## Comparison
+
+| | PalmLink | Phone Link | Vendor suites (GlideX, DeX, Link to Windows) |
 | --- | --- | --- | --- |
-| Open source | ✅ MIT | ❌ | ❌ |
-| Account / cloud required | ❌ never | ✅ Microsoft account | ✅ usually |
-| Works on Linux | ✅ | ❌ | ❌ |
-| Works with any Android 7+ | ✅ | mostly Samsung/Honor | vendor only |
-| Root required | ❌ | ❌ | ❌ |
-| You can read and audit the code | ✅ | ❌ | ❌ |
-
-Everything stays on your machine. PalmLink has no telemetry, no analytics and no outbound
-connections except to the phone you plug in.
+| License | MIT | Proprietary | Proprietary |
+| Account required | No | Microsoft account | Usually a vendor account |
+| Device data leaves the machine | No | Yes | Yes |
+| Linux support | Yes | No | No |
+| Root required | No | No | No |
+| Auditable source | Yes | No | No |
+| Scriptable HTTP API | Yes | No | No |
+| Works with any ADB-enabled Android device | Yes | Selected models | Vendor models only |
 
 ## Features
 
-| Capability | Status | How it works |
+Status values: **Stable** — covered by the test suite; **Device-dependent** — works on most ROMs,
+with the probe result shown in the UI; **Optional** — requires an extra binary; **Partial** — the
+platform limits what is possible over ADB.
+
+### Display and input
+
+| Feature | Status | Mechanism |
 | --- | --- | --- |
-| Live screen mirror + touch control in the browser | ✅ | `screencap` frames over WebSocket, `input tap/swipe` back |
-| Native high-FPS mirror with audio (optional) | ✅ when `scrcpy` is installed | launches a scrcpy window for the same device |
-| Notifications list, open-in-app, notification shade | ✅ | `dumpsys notification --noredact`, `cmd statusbar` |
-| Incoming call detection with caller number | ✅ | `dumpsys telephony.registry` poller |
-| Answer / end / mute / speaker / dial | ✅ best effort | `cmd telecom`, key-event fallbacks |
-| Call audio on the laptop | ⚠️ via Bluetooth HFP | Android does not route call audio over ADB |
-| SMS history and threads | ✅ on most devices | `content query content://sms` |
-| Send SMS | ⚠️ composer mode | needs the companion app for headless sending |
-| File browser, upload, download, delete | ✅ | `adb push/pull`, sandboxed to `/sdcard` |
-| App list, launch, force-stop, install APK | ✅ | `pm`, `monkey`, `am` |
-| Clipboard read/write | ⚠️ ROM dependent | `cmd clipboard` when available |
-| Hardware keys, text input, screenshots | ✅ | `input keyevent/text`, `screencap -p` |
-| Wireless ADB with pairing code | ✅ | `adb pair`, `adb connect` |
+| Browser screen mirror | Stable | `screencap` frames over WebSocket, JPEG-encoded when Pillow is present |
+| Touch, swipe, scroll, drag injection | Stable | `input tap`, `input swipe`, mapped from rendered pixels to device pixels |
+| Hardware keys and text input | Stable | `input keyevent`, `input text` |
+| PNG screenshot | Stable | `screencap -p` |
+| Native high-frame-rate mirror with audio | Optional | Launches `scrcpy` for the same device |
 
-PalmLink probes every device on connect and shows exactly which capabilities are available, so a
-missing feature is explained instead of failing silently.
+### Telephony
 
-## How it works
+| Feature | Status | Mechanism |
+| --- | --- | --- |
+| Incoming call detection with caller number | Stable | `dumpsys telephony.registry` poller |
+| Answer, end, mute, speaker, dial | Device-dependent | `cmd telecom` with key-event fallback |
+| Call audio on the computer | Partial | Bluetooth HFP only; ADB does not carry call audio |
+
+### Messaging and notifications
+
+| Feature | Status | Mechanism |
+| --- | --- | --- |
+| Notification list, open owning app, notification shade | Stable | `dumpsys notification --noredact`, `cmd statusbar` |
+| SMS threads and history | Device-dependent | `content query content://sms` |
+| Compose SMS | Partial | Opens the phone's SMS app pre-filled; headless sending requires the companion app |
+| Clipboard read and write | Device-dependent | `cmd clipboard` where the ROM allows shell access |
+
+### Files and applications
+
+| Feature | Status | Mechanism |
+| --- | --- | --- |
+| Browse, upload, download, delete, create directory | Stable | `adb push`, `pull`, `shell`, sandboxed to `PALMLINK_FILE_ROOT` |
+| List, search, launch, force-stop apps | Stable | `pm`, `monkey`, `am` |
+| Install an APK | Stable | `adb install` |
+
+### Connectivity
+
+| Feature | Status | Mechanism |
+| --- | --- | --- |
+| USB devices | Stable | `adb devices -l` |
+| Wireless debugging with pairing code | Stable | `adb pair`, `adb connect` |
+| Multi-device selection | Stable | Every request is serial-scoped |
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Laptop
-        UI[Web UI<br/>localhost] -->|REST + WebSocket| API[FastAPI server]
+    subgraph Computer
+        UI[Web UI<br/>same origin] -->|REST + WebSocket| API[FastAPI server]
         API --> SVC[Service layer]
         SVC --> ADB[adb client]
-        SVC --> SCR[scrcpy window]
+        SVC --> SCR[scrcpy process]
         API --> EV[Event broker]
         EV --> UI
     end
-    ADB -->|USB or Wi-Fi ADB| PHONE[(Android phone)]
+    ADB -->|USB or Wi-Fi ADB| PHONE[(Android device)]
     SCR -->|USB or Wi-Fi ADB| PHONE
 ```
 
-The server binds to `127.0.0.1` by default, requires a bearer token on every API call, and the
-browser UI is served from the same origin. No third-party JavaScript, no CDN, strict CSP.
-
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and design decisions.
+The service layer holds all device logic; routes validate input, call a service, and translate
+typed errors into HTTP status codes. The frontend is plain HTML, CSS and JavaScript served from the
+same origin — no build step, no CDN, no third-party script. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and the reasoning behind it.
 
 ## Requirements
 
-- Python 3.10 or newer
-- Android platform-tools (`adb`) on your `PATH`
-- A phone with **USB debugging** enabled — see [docs/SETUP-ANDROID.md](docs/SETUP-ANDROID.md)
-- Optional: [`scrcpy`](https://github.com/Genymobile/scrcpy) for the native mirror window
-- Optional: `pillow` for fast JPEG frame encoding
+| Requirement | Notes |
+| --- | --- |
+| Python 3.10 or newer | 3.10–3.13 tested in CI |
+| Android platform-tools | `adb` must be on `PATH`, or set `PALMLINK_ADB` |
+| USB debugging enabled | See [docs/SETUP-ANDROID.md](docs/SETUP-ANDROID.md) |
+| `scrcpy` | Optional; required only for the native mirror |
+| `pillow` | Optional; enables JPEG frame encoding for the browser mirror |
 
-## Install
+## Installation
 
-One command creates the virtual environment, installs PalmLink and checks your adb setup:
+The setup script creates a virtual environment, installs the package and verifies your ADB setup:
 
 ```bash
 git clone https://github.com/Harishwaran18/Supreme-Palm-Tree.git
 cd Supreme-Palm-Tree
-./scripts/setup.sh               # Windows: .\scripts\setup.ps1
+./scripts/setup.sh                 # Windows: .\scripts\setup.ps1
 ```
 
-Prefer to do it by hand? The same steps, in full:
+Manual installation, for reference:
 
 ```bash
-python3 -m venv .venv            # Linux/macOS need python3-venv
-source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
-python -m pip install -U pip
-pip install -e ".[jpeg]"         # keep the quotes: zsh expands [jpeg] otherwise
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -e ".[jpeg]"           # keep the quotes: zsh expands [jpeg] as a glob
 ```
 
-Every install-time and runtime error we know about is mapped to a fix in
+Every known installation and runtime failure is mapped to a fix in
 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-## Run
+## Quick start
 
 ```bash
-palmlink doctor      # check adb, scrcpy, pillow and connected devices
-palmlink serve --open
+palmlink doctor                    # verify adb, scrcpy, pillow and list devices
+palmlink serve --open              # start the server and open the UI
 ```
 
-The terminal prints a URL that already contains your access token:
+The terminal prints a URL containing an access token:
 
 ```
-http://127.0.0.1:8765/?token=…
+http://127.0.0.1:8765/?token=...
 ```
 
-Open it, pick your phone in the sidebar, and press **Start mirror**.
+Select the device in the sidebar and press **Start mirror**. The token is generated on first run
+and stored with owner-only permissions in `~/.config/palmlink/token`
+(`%APPDATA%\palmlink\token` on Windows); `palmlink token` prints it again at any time.
 
-The token is generated once and stored with owner-only permissions in
-`~/.config/palmlink/token` (`%APPDATA%\palmlink\token` on Windows). Print it again any time with
-`palmlink token`.
+## Usage
 
-## Using it
+| Panel | What it does |
+| --- | --- |
+| **Mirror** | Click to tap, drag to swipe, scroll to scroll. The key bar sends back, home, recents, power and volume; the text field sends keystrokes. |
+| **Calls** | Live call card with the caller number. *Answer*, *End*, *Mute* and *Speaker* use the phone's telecom service with key-event fallbacks. |
+| **Notifications** | Read notifications, open the owning app, or expand the phone's shade. |
+| **Messages** | Browse threads and compose a reply. Sending opens the phone's SMS app with the text pre-filled. |
+| **Files** | Browse the sandbox root, upload, download and delete. Paths outside the root are rejected. |
+| **Apps** | Search installed packages, launch or force-stop them. |
+| **Clipboard** | Read and write the phone clipboard where the ROM permits it. |
 
-1. **Mirror and control** — press *Start mirror*. Click to tap, drag to swipe, scroll to scroll.
-   Use the key bar for back/home/recents/power/volume, or type into the text box to send keystrokes.
-2. **Calls** — the call card updates live. *Answer*, *End*, *Mute* and *Speaker* map onto the
-   phone's telecom service, with key-event fallbacks for older Android versions.
-3. **Notifications** — read, open the owning app, or expand the phone's shade.
-4. **Messages** — browse threads, then compose. Sending opens the phone's SMS app with your text
-   pre-filled (headless sending needs the companion app — see the roadmap).
-5. **Files** — browse `/sdcard`, upload, download and delete. Path traversal outside the sandbox
-   root is rejected by the server.
-6. **Apps** — search installed packages, launch or force-stop them.
+## Call audio
 
-### Hearing call audio on the laptop
+Android does not route call audio over ADB, so no ADB-based tool can capture it directly. The
+root-free path is Bluetooth:
 
-Android never routes call audio over ADB. The reliable, root-free path is Bluetooth:
-
-1. Pair your phone with your laptop as an audio device (phone → Settings → Bluetooth → your laptop).
-2. On the laptop, select the phone as the input/output for the call profile (HFP).
-3. Keep PalmLink open for caller ID, answer and hangup.
+1. Pair the phone with the computer as an audio device (phone → Settings → Bluetooth).
+2. Select the phone as the input and output device for the call (HFP) profile on the computer.
+3. Keep PalmLink open for caller identification, answer and hangup.
 
 ## Configuration
 
-All settings are environment variables; flags override the host and port.
+Settings are environment variables; `--host` and `--port` override their counterparts.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PALMLINK_TOKEN` | generated | API token. Set it to pin a known value. |
 | `PALMLINK_HOST` | `127.0.0.1` | Bind address. |
 | `PALMLINK_PORT` | `8765` | Bind port. |
-| `PALMLINK_ALLOW_REMOTE` | `false` | Allow non-loopback clients. |
+| `PALMLINK_ALLOW_REMOTE` | `false` | Accept non-loopback clients. |
 | `PALMLINK_ADB` | `adb` | Path to the adb binary. |
 | `PALMLINK_SCRCPY` | `scrcpy` | Path to the scrcpy binary. |
 | `PALMLINK_FILE_ROOT` | `/sdcard` | Sandbox root for the file browser. |
@@ -162,10 +244,10 @@ All settings are environment variables; flags override the host and port.
 | `PALMLINK_POLL_INTERVAL` | `2.5` | Seconds between device state polls. |
 | `PALMLINK_ADB_TIMEOUT` | `20` | adb command timeout in seconds. |
 
-## API
+## HTTP API
 
-The HTTP API is versioned under `/api/v1` and documented at `/api/docs` while the server runs.
-Every endpoint except `/api/v1/health` requires `Authorization: Bearer <token>`.
+The API is versioned under `/api/v1` and documented interactively at `/api/docs` while the server
+runs. Every endpoint except `/api/v1/health` requires `Authorization: Bearer <token>`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -174,63 +256,111 @@ Every endpoint except `/api/v1/health` requires `Authorization: Bearer <token>`.
 | `POST` | `/api/v1/devices/connect` | `adb connect host:port` |
 | `POST` | `/api/v1/devices/pair` | Wireless debugging pairing |
 | `GET` | `/api/v1/devices/{serial}/info` | Hardware, battery, storage, network |
-| `GET` | `/api/v1/devices/{serial}/capabilities` | What this phone supports |
-| `POST` | `/api/v1/devices/{serial}/input/{tap,swipe,text,key}` | Inject input |
+| `GET` | `/api/v1/devices/{serial}/capabilities` | Probed feature support |
+| `POST` | `/api/v1/devices/{serial}/input/{tap,swipe,text,key}` | Input injection |
 | `GET` | `/api/v1/devices/{serial}/screenshot` | PNG screenshot |
 | `GET` | `/api/v1/devices/{serial}/notifications` | Current notifications |
 | `GET` | `/api/v1/devices/{serial}/call` | Call state and caller number |
 | `POST` | `/api/v1/devices/{serial}/call/{answer,end,mute,speaker,dial}` | Call control |
-| `GET`/`POST` | `/api/v1/devices/{serial}/messages` | Threads / compose |
+| `GET`/`POST` | `/api/v1/devices/{serial}/messages` | Threads and compose |
 | `GET`/`POST`/`DELETE` | `/api/v1/devices/{serial}/files` | Browse, upload, delete |
-| `GET` | `/api/v1/devices/{serial}/apps` | Installed apps |
-| `WS` | `/api/v1/ws?token=…` | JSON events + binary JPEG frames |
+| `GET` | `/api/v1/devices/{serial}/apps` | Installed applications |
+| `POST` | `/api/v1/devices/{serial}/apps/install` | Install an APK |
+| `GET`/`POST` | `/api/v1/devices/{serial}/clipboard` | Read and write the clipboard |
+| `POST` | `/api/v1/devices/{serial}/shade` | Expand the notification shade |
+| `POST` | `/api/v1/devices/{serial}/mirror/{start,stop}` | Native scrcpy mirror lifecycle |
+| `WS` | `/api/v1/ws?token=...` | JSON events and binary JPEG frames |
+
+## Performance notes
+
+- **Browser mirror** throughput is bounded by `screencap` plus transport, not by the browser. The
+  UI displays the live frame rate and resolution. Lower `PALMLINK_FRAME_INTERVAL` for a higher
+  target rate, and `PALMLINK_FRAME_QUALITY` to reduce bandwidth.
+- **Native mirror** (`scrcpy`) streams H.264 from the device and sustains 30–60 fps with audio, at
+  the cost of running outside the browser.
+- **Input injection** is one ADB round trip per event; no debouncing or artificial delay is added.
+- **Polling** for calls and notifications runs at `PALMLINK_POLL_INTERVAL`. Reduce it if a
+  sub-second notification delay matters and the device can tolerate the extra `dumpsys` calls.
+
+## Device compatibility
+
+PalmLink targets the standard AOSP command surface and has been developed against Android 8–14
+behaviour. Known variations:
+
+| Vendor | Notes |
+| --- | --- |
+| Samsung | Generally complete; some builds restrict `content://sms` for the shell user. |
+| Xiaomi / Redmi / POCO | Input injection requires *USB debugging (Security settings)*. |
+| Realme / OPPO / OnePlus | May require *Disable permission monitoring* for `input` to work. |
+| Huawei / Honor | `cmd telecom` is often unavailable; call control falls back to key events. |
+| AOSP / Pixel | Reference behaviour; all features expected to work. |
+
+The Capabilities panel reports the probe result for the connected device, and
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) documents the workarounds.
+
+## Security model
+
+PalmLink can read messages, place calls and control the screen, so it is treated as a privileged
+tool rather than a convenience utility:
+
+- Loopback binding by default; remote access requires both an explicit flag and the token.
+- Constant-time token comparison, per-client rate limiting, strict Content-Security-Policy, and
+  `no-store` on API responses.
+- File access is confined to `PALMLINK_FILE_ROOT`, with traversal rejected before any command runs.
+- No shell endpoint, no arbitrary command execution, no telemetry, and no outbound connections
+  other than to the device.
+
+The full threat model, including what PalmLink does not protect against, is in
+[SECURITY.md](SECURITY.md). Report vulnerabilities privately as described there.
 
 ## Troubleshooting
 
-| Symptom | Fix |
+| Symptom | Resolution |
 | --- | --- |
-| `adb: no devices found` | Enable USB debugging, accept the RSA prompt, try `palmlink doctor`. |
-| Device shows `unauthorized` | Unlock the phone and accept the "Allow USB debugging" dialog. |
-| Device shows `offline` | `adb kill-server && adb start-server`, or use *Refresh*. |
-| Mirror is slow | Install `pillow` (raw capture path), or use the native scrcpy mode. |
-| Calls do not answer | Some ROMs block `cmd telecom`; PalmLink falls back to key events. Check *Capabilities*. |
-| Clipboard does nothing | Android restricts clipboard access for `shell` on many ROMs. |
-| `401 Unauthorized` | Reload with the token URL from the terminal, or `palmlink token`. |
-| `command not found: palmlink` | Activate the venv, or call `.venv/bin/palmlink` directly. |
-| `externally-managed-environment` | Debian/Ubuntu blocks system pip — use the venv. |
+| `adb: no devices found` | Enable USB debugging, accept the RSA prompt, run `palmlink doctor`. |
+| Device shows `unauthorized` | Unlock the phone and accept *Allow USB debugging*. |
+| Device shows `offline` | `adb kill-server && adb start-server`, then refresh. |
+| Mirror is slow | Install `pillow`, or switch to the native scrcpy mirror. |
+| Calls do not answer | The ROM may block `cmd telecom`; check the Capabilities panel. |
+| Clipboard does nothing | Many ROMs deny clipboard access to the shell user. |
+| `401 Unauthorized` | Open the tokenised URL printed at startup, or run `palmlink token`. |
+| `palmlink: command not found` | Activate the virtual environment, or call `.venv/bin/palmlink`. |
 
-Full list: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+The complete error catalogue is [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-## Security
+## Development
 
-PalmLink can control your phone, so it is treated as a privileged tool:
+```bash
+make dev          # install with test and lint tooling
+make test         # 101 tests against a simulated adb binary, no phone required
+make lint         # ruff check + format check
+make demo         # run the server against the simulated device
+```
 
-- Loopback-only by default; remote access requires an explicit flag **and** the token.
-- Constant-time token comparison, rate limiting, strict CSP, `no-store` API responses.
-- File access is sandboxed to `PALMLINK_FILE_ROOT`; path traversal is rejected.
-- No shell endpoint, no arbitrary command execution, no telemetry.
-
-See [SECURITY.md](SECURITY.md) for the threat model and how to report a vulnerability.
+The suite includes a fake `adb` implementation that records every invocation, so service and route
+behaviour is verified against real subprocess calls rather than mocks. [AGENTS.md](AGENTS.md)
+documents repository conventions and test fixtures.
 
 ## Contributing
 
-Contributions are welcome — bug reports, new device quirks, docs and code. Start with
-[CONTRIBUTING.md](CONTRIBUTING.md), and please follow the
-[Code of Conduct](CODE_OF_CONDUCT.md).
-
-Good first issues live in the [issue tracker](https://github.com/Harishwaran18/Supreme-Palm-Tree/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+Contributions are welcome: bug reports, device quirks, documentation and code. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first, and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Issues labelled
+[`good first issue`](https://github.com/Harishwaran18/Supreme-Palm-Tree/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+are a good entry point.
 
 ## Roadmap
 
 - Android companion app for headless SMS sending and richer call control
 - Direct `scrcpy-server` streaming into the browser (hardware H.264, 30+ fps)
 - Contact name resolution for calls and messages
-- Multi-device mirror at once
+- Concurrent multi-device mirroring
 
-Full list in [docs/ROADMAP.md](docs/ROADMAP.md).
+Details and priorities are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
-[MIT](LICENSE) © Harishwaran
+Released under the [MIT License](LICENSE).
 
-PalmLink is an independent project. It is not affiliated with Microsoft, Google, ASUS or Samsung.
+PalmLink is an independent project and is not affiliated with Google, Microsoft, ASUS, Samsung or
+any device vendor. Android is a trademark of Google LLC.

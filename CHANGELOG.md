@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- README restructured for evaluation: table of contents, explicit project status and verification
+  scope, per-area feature tables with status vocabulary, performance notes, device compatibility
+  matrix and a stated security model.
+
 ### Planned
 
 - Android companion app for headless SMS sending and richer call control
